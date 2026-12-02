@@ -99,6 +99,19 @@
     position: absolute; bottom: 4px; left: 6px; right: 6px; height: 6px;
     background: rgba(0,0,0,.3); border: 1px solid #fff; border-radius: 4px; overflow: hidden;
   }
+  .plot.grow .icon { opacity: .75; transform: scale(.8); }
+  .plot.sprout .icon { font-size: 26px; opacity: .9; }
+  .plot .stage {
+    font-size: 10px; font-weight: 900; color: #5a3200; background: #fff3c4;
+    padding: 0 5px; border-radius: 999px; margin-top: 1px;
+  }
+  .plot.ready .stage { background: #ffe36b; color: #7a4a00; }
+  .popText {
+    position: absolute; z-index: 5; pointer-events: none; font-weight: 900; font-size: 15px;
+    color: #2f7a1e; text-shadow: 0 2px 0 #fff, 0 0 6px #fff; white-space: nowrap;
+    animation: popUp 1s ease-out forwards;
+  }
+  @keyframes popUp { 0% { opacity: 1; transform: translate(-50%, 0) scale(.6); } 30% { transform: translate(-50%, -10px) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -40px) scale(1); } }
   .plot .bar > i { display: block; height: 100%; background: linear-gradient(#b9ff8a, #4fc23a); }
 
   /* 下のメニュー */
@@ -491,6 +504,7 @@ function onPlotClick(i) {
     if (!isReady(p)) return msg("まだ育ってないよ");
     state.inv[p.crop]++; state.plots[i] = null;
     msg(`${CROPS[p.crop].name}を収穫した！`); addXp(3);
+    popAt(i, `+1 ${CROPS[p.crop].icon}`);
   }
   save(); refresh();
 }
@@ -510,10 +524,23 @@ function deliver(idx) {
   save(); refresh();
 }
 
+function popAt(i, text) {
+  const plots = document.querySelectorAll("#farm .plot");
+  const cell = plots[i]; const scene = $("scene");
+  if (!cell || !scene) return;
+  const r = cell.getBoundingClientRect(), sr = scene.getBoundingClientRect();
+  const el = document.createElement("div");
+  el.className = "popText"; el.textContent = text;
+  el.style.left = (r.left - sr.left + r.width / 2) + "px";
+  el.style.top = (r.top - sr.top) + "px";
+  scene.appendChild(el);
+  setTimeout(() => el.remove(), 1000);
+}
+
 // ---- 描画 ----
 function renderTop() {
   $("coins").textContent = state.coins;
-  $("level").textContent = "Lv " + levelOf(state.xp);
+  $("level").textContent = "Lv " + levelOf(state.xp) + " " + (state.xp % XP_PER_LEVEL) + "/" + XP_PER_LEVEL;
   $("xpFill").style.width = ((state.xp % XP_PER_LEVEL) / XP_PER_LEVEL * 100) + "%";
 }
 function renderSeedBadge() {
@@ -532,10 +559,17 @@ function renderFarm() {
       const c = CROPS[p.crop];
       const elapsed = (Date.now() - p.plantedAt) / 1000;
       const ready = elapsed >= c.time;
-      if (ready) el.classList.add("ready");
-      el.innerHTML = `<span class="icon">${c.icon}</span>` + (ready
-        ? `<span class="t">収穫！</span>`
-        : `<span class="t">${Math.ceil(c.time - elapsed)}秒</span><div class="bar"><i style="width:${Math.min(100, elapsed / c.time * 100)}%"></i></div>`);
+      const pct = Math.min(100, elapsed / c.time * 100);
+      if (ready) {
+        el.classList.add("ready");
+        el.innerHTML = `<span class="icon">${c.icon}</span><span class="t">収穫！</span>`;
+      } else if (pct < 34) {
+        el.classList.add("sprout");
+        el.innerHTML = `<span class="icon">🌱</span><span class="stage">たね</span><div class="bar"><i style="width:${pct}%"></i></div>`;
+      } else {
+        el.classList.add("grow");
+        el.innerHTML = `<span class="icon">${c.icon}</span><span class="stage">${pct < 80 ? "育ち中" : "もうすぐ"}</span><div class="bar"><i style="width:${pct}%"></i></div>`;
+      }
     }
     el.onclick = () => onPlotClick(i);
     box.appendChild(el);
@@ -547,7 +581,7 @@ function buildSeeds(body) {
   for (const [k, c] of Object.entries(CROPS)) {
     const b = document.createElement("button");
     b.className = "seedBtn" + (state.selected === k ? " on" : "");
-    b.innerHTML = `<span class="big">${c.icon}</span><b>${c.name}</b><small>🪙${c.cost}・${c.time}秒</small><small>売値 ${c.sell}</small>`;
+    b.innerHTML = `<span class="big">${c.icon}</span><b>${c.name}</b><small>🪙${c.cost}・${c.time}秒</small><small>売値 ${c.sell}・1つ収穫</small>`;
     b.onclick = () => { state.selected = k; save(); lastSig = null; refresh(); };
     grid.appendChild(b);
   }
