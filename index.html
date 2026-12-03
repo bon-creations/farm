@@ -189,6 +189,7 @@
 
   /* 種 */
   .seedGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .chickenBtn { width: 100%; margin-top: 10px; }
   .seedBtn {
     font-family: inherit; color: #5a3410; cursor: pointer; text-align: center;
     background: #fff; border: 3px solid #ead2a0; border-radius: 16px; padding: 8px 4px;
@@ -316,13 +317,13 @@ const CROPS = {
   rice:  { name: "お米",       icon: "🌾", cost: 5,  time: 10, sell: 8 },
   imo:   { name: "さつまいも", icon: "🍠", cost: 8,  time: 14, sell: 12 },
   soy:   { name: "大豆",       icon: "🫘", cost: 10, time: 20, sell: 16 },
-  daikon:{ name: "だいこん",   icon: "🥕", cost: 12, time: 25, sell: 18 },
+  daikon:{ name: "だいこん",   icon: "🥬", cost: 12, time: 25, sell: 18 },
   tea:   { name: "茶葉",       icon: "🍃", cost: 20, time: 35, sell: 30 },
   mikan: { name: "みかん",     icon: "🍊", cost: 25, time: 50, sell: 44 }
 };
 const PRODUCTS = {
   onigiri: { name: "おにぎり", icon: "🍙", sell: 24 },
-  tofu:    { name: "豆腐",     icon: "🧊", sell: 22 },
+  tofu:    { name: "豆腐",     icon: "⬜", sell: 22 },
   ocha:    { name: "緑茶",     icon: "🫖", sell: 36 },
   yakiimo: { name: "焼き芋",   icon: "🔥", sell: 26 },
   egg:     { name: "たまご",   icon: "🥚", sell: 10 }
@@ -362,7 +363,7 @@ const SAVE_KEY = "bon-farm-v3";
 const TAB_TITLE = { farm: "🌱 種を選ぶ", workers: "👥 ボンたちの担当", orders: "📜 さくしゃボンの注文", storage: "🧺 倉庫" };
 
 let state = {
-  coins: 30, xp: 0, selected: "rice",
+  coins: 30, xp: 0, selected: "rice", chickens: 0,
   plots: Array(PLOT_START).fill(null),
   inv: defaultInv(),
   assign: {},
@@ -380,6 +381,7 @@ function load() {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return;
     const d = JSON.parse(raw);
+    if (d && typeof d.chickens !== "number") d.chickens = 0;
     state.coins = d.coins ?? state.coins;
     state.xp = d.xp || 0;
     state.fav = d.fav || null;
@@ -428,10 +430,19 @@ function doTask(task) {
   switch (task) {
     case "harvest": {
       const i = state.plots.findIndex((p) => p && isReady(p));
-      if (i < 0) return false;
-      const p = state.plots[i];
-      state.inv[p.crop]++; state.plots[i] = null;
-      msg(`${CROPS[p.crop].name}を収穫した！`); addXp(3);
+      if (i >= 0) {
+        const p = state.plots[i];
+        state.inv[p.crop]++; state.plots[i] = null;
+        msg(`${CROPS[p.crop].name}を収穫した！`); addXp(3);
+        return true;
+      }
+      // 収穫できるものがなければ、空き地に植え直す（植える作業は収穫担当と同じ）
+      const e = state.plots.findIndex((p) => !p);
+      const c = CROPS[state.selected];
+      if (e < 0 || state.coins < c.cost) return false;
+      state.coins -= c.cost;
+      state.plots[e] = { crop: state.selected, plantedAt: Date.now() };
+      msg(`${c.name}を植えた！`); addXp(1);
       return true;
     }
     case "process": {
@@ -442,6 +453,7 @@ function doTask(task) {
       return true;
     }
     case "animal": {
+      if (state.chickens <= 0) return false;
       state.inv.egg++;
       msg("たまごがとれた！"); addXp(2);
       return true;
@@ -587,6 +599,18 @@ function buildSeeds(body) {
   }
   body.appendChild(grid);
   body.insertAdjacentHTML("beforeend", `<div class="emptyNote">選んだ作物が畑に植えられるよ</div>`);
+  const ch = document.createElement("button");
+  ch.className = "seedBtn chickenBtn";
+  ch.innerHTML = `<span class="big">🐔</span><b>にわとり</b><small>🪙${CHICKEN_COST}・持ち ${state.chickens}羽</small><small>いると卵がとれる</small>`;
+  ch.onclick = buyChicken;
+  body.appendChild(ch);
+}
+const CHICKEN_COST = 30;
+function buyChicken() {
+  if (state.coins < CHICKEN_COST) return msg("コインが足りないよ");
+  state.coins -= CHICKEN_COST; state.chickens++;
+  msg("にわとりが仲間になった！");
+  save(); lastSig = null; refresh();
 }
 function buildWorkers(body) {
   const box = document.createElement("div"); box.id = "workers";
